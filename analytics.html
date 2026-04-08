@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Trdelnik Cup - Аналитика Игроков</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<style>
+  :root {
+    --bg: #0f0f13; --bg2: #1a1a24; --bg3: #22222e;
+    --text: #e0e0e8; --dim: #8888a0; --accent: #6c63ff;
+    --green: #4ade80; --red: #f87171; --yellow: #facc15; --cyan: #22d3ee;
+    --gold: #fbbf24; --silver: #94a3b8; --bronze: #d97706;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Inter', 'Segoe UI', sans-serif; line-height: 1.6; }
+  .container { max-width: 1400px; margin: 0 auto; padding: 2rem 1.5rem; }
+  h1 { font-size: 2.4rem; text-align: center; margin-bottom: 0.3rem; background: linear-gradient(135deg, var(--accent), var(--cyan)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .subtitle { text-align: center; color: var(--dim); margin-bottom: 2.5rem; font-size: 0.95rem; }
+  h2 { font-size: 1.5rem; margin: 3rem 0 1rem; padding-bottom: 0.5rem; border-bottom: 2px solid var(--bg3); }
+  h3 { font-size: 1.1rem; margin: 1.5rem 0 0.5rem; color: var(--cyan); }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1.5rem; }
+  @media (max-width: 900px) { .grid2, .grid3 { grid-template-columns: 1fr; } }
+
+  .card { background: var(--bg2); border-radius: 12px; padding: 1.5rem; border: 1px solid var(--bg3); }
+  table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+  th { text-align: left; padding: 0.6rem 0.8rem; background: var(--bg3); color: var(--dim); font-weight: 600; position: sticky; top: 0; }
+  td { padding: 0.5rem 0.8rem; border-bottom: 1px solid var(--bg3); }
+  tr:hover td { background: rgba(108,99,255,0.06); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .good { color: var(--green); font-weight: 600; }
+  .bad { color: var(--red); font-weight: 600; }
+  .neutral { color: var(--yellow); }
+
+  .player-card { background: var(--bg2); border-radius: 14px; padding: 1.5rem; border: 1px solid var(--bg3); margin-bottom: 1.5rem; position: relative; overflow: hidden; }
+  .player-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 4px; }
+  .player-card.tier-s::before { background: linear-gradient(90deg, #fbbf24, #f59e0b); }
+  .player-card.tier-a::before { background: linear-gradient(90deg, #4ade80, #22c55e); }
+  .player-card.tier-b::before { background: linear-gradient(90deg, #22d3ee, #06b6d4); }
+  .player-card.tier-c::before { background: linear-gradient(90deg, #8888a0, #6b7280); }
+  .player-card.tier-d::before { background: linear-gradient(90deg, #f87171, #ef4444); }
+
+  .player-card .top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.6rem; }
+  .player-card .name { font-size: 1.3rem; font-weight: 800; }
+  .player-card .role { font-size: 0.85rem; font-style: italic; margin-top: 2px; }
+  .player-card .tier-badge { font-size: 2rem; font-weight: 900; opacity: 0.7; }
+  .player-card .tagline { font-size: 0.95rem; color: var(--yellow); margin-bottom: 1rem; font-style: italic; }
+
+  .stats-grid { display: flex; gap: 1.2rem; flex-wrap: wrap; margin-bottom: 1rem; }
+  .stats-grid .stat { text-align: center; min-width: 60px; }
+  .stats-grid .val { font-size: 1.15rem; font-weight: 700; }
+  .stats-grid .lbl { font-size: 0.68rem; color: var(--dim); text-transform: uppercase; letter-spacing: 0.5px; }
+
+  .commentary { background: var(--bg3); border-radius: 10px; padding: 1rem 1.2rem; font-size: 0.88rem; line-height: 1.7; margin-bottom: 1rem; }
+  .commentary p { margin-bottom: 0.5rem; }
+  .commentary p:last-child { margin-bottom: 0; }
+
+  .nemesis-row { display: flex; gap: 2rem; font-size: 0.82rem; color: var(--dim); flex-wrap: wrap; }
+  .nemesis-row strong { color: var(--text); }
+
+  .chart-wrap { position: relative; height: 350px; }
+  .chart-wrap-sm { height: 280px; }
+  .chart-wrap-lg { height: 450px; }
+
+  .h2h-table { overflow-x: auto; }
+  .h2h-table table { min-width: 800px; }
+  .h2h-table td, .h2h-table th { text-align: center; padding: 0.4rem 0.5rem; font-size: 0.75rem; white-space: nowrap; }
+  .h2h-pos { background: rgba(74,222,128,0.15); }
+  .h2h-neg { background: rgba(248,113,113,0.12); }
+  .h2h-self { background: var(--bg3); }
+
+  .team-box { background: var(--bg2); border-radius: 12px; padding: 1.2rem; border: 1px solid var(--bg3); }
+  .team-box h3 { margin-top: 0; }
+  .team-box ul { list-style: none; padding: 0; }
+  .team-box li { padding: 0.4rem 0; font-size: 0.9rem; display: flex; justify-content: space-between; border-bottom: 1px solid var(--bg3); }
+  .team-box li:last-child { border: none; }
+  .team-stat { color: var(--dim); font-size: 0.8rem; }
+
+  nav.toc { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; margin-bottom: 2rem; }
+  nav.toc a { background: var(--bg3); color: var(--text); padding: 0.5rem 1.2rem; border-radius: 8px; text-decoration: none; font-size: 0.85rem; transition: all 0.2s; }
+  nav.toc a:hover { background: var(--accent); transform: translateY(-1px); }
+</style>
+</head>
+<body>
+<div class="container" id="app">
+  <h1>Trdelnik Cup</h1>
+  <p class="subtitle">Полный разбор полётов &mdash; 25 матчей, Прага &amp; Дюссельдорф &mdash; кто тащит, кто якорит, кто просто мясо</p>
+
+  <nav class="toc">
+    <a href="#rankings">Табель о рангах</a>
+    <a href="#overview-charts">Графики</a>
+    <a href="#profiles">Досье на каждого</a>
+    <a href="#h2h">Кто кого ебашит</a>
+    <a href="#consistency">Стабильность</a>
+    <a href="#teams">Честный 5 на 5</a>
+  </nav>
+
+  <div id="content">Загружаем досье...</div>
+</div>
+
+<script>
+async function loadJSON(p) { return (await fetch(p)).json(); }
+
+function tier(h) {
+  if (h >= 1.5) return ['S','tier-s'];
+  if (h >= 1.1) return ['A','tier-a'];
+  if (h >= 0.8) return ['B','tier-b'];
+  if (h >= 0.6) return ['C','tier-c'];
+  return ['D','tier-d'];
+}
+function clr(v,g,b,hi=true) { return hi ? (v>=g?'good':v<=b?'bad':'') : (v<=g?'good':v>=b?'bad':''); }
+function std(a) { if(a.length<2)return 0; const m=a.reduce((s,x)=>s+x,0)/a.length; return Math.sqrt(a.reduce((s,x)=>s+(x-m)**2,0)/(a.length-1)); }
+
+const ROLES = {
+  'JAKE TYLER':        { icon: '👑', role: 'Царь горы', tagline: 'Фраг-машина. Когда он в лобби — все остальные играют за второе место.' },
+  'НастоятельПрихода':  { icon: '⚡', role: 'Разрушитель входов', tagline: 'Лучший энтри-фраггер лобби. 98 первых убийств — мужик просто заходит и всех выносит.' },
+  'RT-M':              { icon: '🔥', role: 'Гастролёр-терминатор', tagline: '4 матча — и уже в топ-3. Пришёл, увидел, нафрагал. Жаль, что редко заходит.' },
+  'Myrka':             { icon: '🎯', role: 'Тихий убийца', tagline: 'Тащит из тени. Не самый громкий, но стабильно набирает фраги и имеет лучший хедшот.' },
+  'WeCanSick':         { icon: '🏆', role: 'Мистер Победа', tagline: '84% винрейт — ему похуй на рейтинг, он просто побеждает. Командный клей.' },
+  'килограмм нацвая':   { icon: '🧱', role: 'Надёжный середняк', tagline: 'Стабильный как кирпич. Не рвёт, не якорит — просто делает свою работу.' },
+  'Ишакбаев':          { icon: '🎲', role: 'Дикая карта', tagline: 'Может выдать 1.44 HLTV, а может 0.50. Лотерея в человеческом обличии.' },
+  'patrick1199.ru':    { icon: '😐', role: 'Рядовой', tagline: 'Ничем не выделяется, ничем не удивляет. Просто есть.' },
+  'mr.Golova':         { icon: '🎯', role: 'Подносчик снарядов', tagline: 'Вроде играет, вроде убивает, но чаще умирает. Зато 86 ассистов — поддержка есть.' },
+  'gorillach':         { icon: '🦍', role: 'Горилла в тумане', tagline: 'Бегает, шумит, умирает. Иногда попадает. K/D 0.62 — больно смотреть, но дух не сломлен.' },
+  'Word of Silence':   { icon: '🤫', role: 'Молчаливый страдалец', tagline: 'Молчит и умирает. 20% винрейт. Мужик, может другую игру попробуешь?' },
+  'jackavix':          { icon: '🐣', role: 'Новичок-энтузиаст', tagline: '8 матчей и K/D 0.56. Учится, старается, но пока что кормит.' },
+  "Jaqen_H'ghar":      { icon: '💀', role: 'Профессиональный смертник', tagline: '79 первых смертей — рекорд лобби. Заходит на сайт первым. Каждый. Раунд.' },
+  'Stifler':           { icon: '⚓', role: 'Якорь команды', tagline: 'K/D 0.51, HLTV 0.58, зато 65% побед. Его тащат, а он не мешает — и на том спасибо.' },
+  'MR':                { icon: '📉', role: 'Дно лобби', tagline: 'HLTV 0.56, KAST 50%. Половину раундов просто не существует. Нужна помощь.' },
+};
+
+function getRole(name) {
+  return ROLES[name] || { icon: '❓', role: 'Неизвестный боец', tagline: 'Данных недостаточно для вынесения приговора.' };
+}
+
+function buildProfiles(players, h2h) {
+  return players.map(p => {
+    const hltvs = p.match_log.map(x => x.HLTV);
+    const s = std(hltvs);
+    const [t, tc] = tier(p.avg_HLTV);
+    const role = getRole(p.name);
+
+    let nemesis = null, victim = null;
+    const ph = h2h[p.name] || {};
+    let maxD = 0, maxK = 0;
+    for (const [opp, st] of Object.entries(ph)) {
+      if (st.deaths > maxD) { maxD = st.deaths; nemesis = { name: opp, ...st }; }
+      if (st.kills > maxK) { maxK = st.kills; victim = { name: opp, ...st }; }
+    }
+
+    const commentary = [];
+
+    if (p.avg_HLTV >= 1.5) commentary.push(`HLTV ${p.avg_HLTV.toFixed(2)} — это уровень про-сцены. В нашем лобби это просто нечестно.`);
+    else if (p.avg_HLTV >= 1.1) commentary.push(`HLTV ${p.avg_HLTV.toFixed(2)} — крепкий боец, с таким не страшно идти в раш.`);
+    else if (p.avg_HLTV >= 0.8) commentary.push(`HLTV ${p.avg_HLTV.toFixed(2)} — средний уровень, ни рыба ни мясо.`);
+    else if (p.avg_HLTV >= 0.6) commentary.push(`HLTV ${p.avg_HLTV.toFixed(2)} — ниже среднего. Есть куда расти. Сильно куда расти.`);
+    else commentary.push(`HLTV ${p.avg_HLTV.toFixed(2)} — ну такое. Может, попробовать Dota?`);
+
+    if (p.avg_ADR >= 110) commentary.push(`${p.avg_ADR.toFixed(0)} ADR — наносит больше урона, чем вся вражеская команда вместе взятая. Абсолютный зверь.`);
+    else if (p.avg_ADR >= 80) commentary.push(`${p.avg_ADR.toFixed(0)} ADR — дамажит нормально, свой хлеб отрабатывает.`);
+    else if (p.avg_ADR < 55) commentary.push(`${p.avg_ADR.toFixed(0)} ADR — в среднем за раунд не может убить даже одного. Может, хоть флешки кидать?`);
+
+    if (p.KD >= 1.5) commentary.push(`K/D ${p.KD} — убивает полтора человека за каждую свою смерть. Обменный курс огонь.`);
+    else if (p.KD < 0.6) commentary.push(`K/D ${p.KD} — ходячая кормушка для вражеской экономики.`);
+
+    if (p.FK > 0 && p.FD > 0) {
+      const fkr = p.FK / p.FD;
+      if (fkr >= 2) commentary.push(`FK/FD ${p.FK}/${p.FD} — настоящий entry-god. Заходит первым и УБИВАЕТ первым.`);
+      else if (fkr >= 1.2) commentary.push(`FK/FD ${p.FK}/${p.FD} — агрессивный вход, чаще убивает чем умирает первым.`);
+      else if (fkr < 0.6) commentary.push(`FK/FD ${p.FK}/${p.FD} — камикадзе. Заходит первым и сразу ложится. Каждый раз.`);
+    }
+
+    if (s < 0.2) commentary.push(`Стабильность: робот. Дёргается в диапазоне 0.${(s*100).toFixed(0)} — можно часы сверять.`);
+    else if (s < 0.3) commentary.push(`Стабильный игрок — знаешь что от него ожидать.`);
+    else if (s > 0.5) commentary.push(`Нестабильный как курс рубля. Сегодня s1mple, завтра сильвер.`);
+
+    if (p.win_pct >= 75) commentary.push(`Винрейт ${p.win_pct}% — этот человек притягивает победы. Или просто всегда в сильной команде, хм.`);
+    else if (p.win_pct < 30 && p.matches >= 5) commentary.push(`Винрейт ${p.win_pct}% — пора задуматься о смене вида спорта.`);
+
+    const clutches = p.cl_1v1 + p.cl_1v2 + p.cl_1v3 + p.cl_1v4 + p.cl_1v5;
+    if (clutches >= 10) commentary.push(`${clutches} клатчей — нервы из стали, руки из титана.`);
+    else if (clutches >= 5) commentary.push(`${clutches} клатчей — когда надо, вытащит.`);
+
+    if (p.avg_HS_pct >= 25) commentary.push(`Хедшот ${p.avg_HS_pct}% — целится в голову, а не в ноги. Приятно.`);
+    else if (p.avg_HS_pct < 12) commentary.push(`Хедшот ${p.avg_HS_pct}% — стреляет куда попало. Буквально.`);
+
+    if (p.avg_KAST_pct < 55) commentary.push(`KAST ${p.avg_KAST_pct}% — почти половину раундов вообще никак не участвует. Призрак.`);
+
+    if (nemesis) {
+      const nd = nemesis.deaths - nemesis.kills;
+      if (nd > 15) commentary.push(`Заклятый враг — ${nemesis.name}. Умер от него ${nemesis.deaths} раз. Это уже не немезида, это абьюз.`);
+      else if (nd > 5) commentary.push(`${nemesis.name} — его персональный кошмар (${nemesis.deaths} смертей).`);
+    }
+    if (victim && victim.name !== (nemesis||{}).name) {
+      const vd = victim.kills - victim.deaths;
+      if (vd > 15) commentary.push(`Любимая жертва — ${victim.name}. Убил его ${victim.kills} раз. Просто издевательство.`);
+      else if (vd > 5) commentary.push(`${victim.name} для него — ходячий фраг (${victim.kills} убийств).`);
+    }
+
+    return { ...p, std: s, tier: t, tierClass: tc, role, commentary, nemesis, victim };
+  });
+}
+
+function renderRankings(pp) {
+  const tierNames = { 'tier-s': '🥇 Тащеры', 'tier-a': '🥈 Крепкие', 'tier-b': '🥉 Середняки', 'tier-c': '💤 Слабое звено', 'tier-d': '💀 Якоря' };
+  const rows = pp.map((p, i) => {
+    const r = getRole(p.name);
+    return `<tr>
+      <td class="num">${i+1}</td>
+      <td>${r.icon} <strong>${p.name}</strong><br><small style="color:var(--dim)">${r.role}</small></td>
+      <td class="num">${p.matches}</td>
+      <td class="num ${clr(p.avg_HLTV,1.1,0.7)}"><strong>${p.avg_HLTV.toFixed(2)}</strong></td>
+      <td class="num ${clr(p.avg_ADR,80,55)}">${p.avg_ADR.toFixed(0)}</td>
+      <td class="num ${clr(p.KD,1.0,0.7)}">${p.KD.toFixed(2)}</td>
+      <td class="num">${p.K}/${p.D}</td>
+      <td class="num ${clr(p.avg_KAST_pct,65,55)}">${p.avg_KAST_pct.toFixed(0)}%</td>
+      <td class="num">${p.avg_HS_pct.toFixed(0)}%</td>
+      <td class="num ${clr(p.FK/Math.max(p.FD,1),1.0,0.7)}">${p.FK}/${p.FD}</td>
+      <td class="num">${p.win_pct.toFixed(0)}%</td>
+    </tr>`;
+  }).join('');
+
+  return `
+  <h2 id="rankings">Табель о рангах</h2>
+  <p style="color:var(--dim);font-size:0.88rem;margin-bottom:1rem">Сортировка по HLTV 2.0 рейтингу. Зелёное — хорошо. Красное — пиздец.</p>
+  <div class="card" style="overflow-x:auto">
+    <table>
+      <thead><tr><th>#</th><th>Боец</th><th>М</th><th>HLTV</th><th>ADR</th><th>K/D</th><th>Убил/Умер</th><th>KAST</th><th>HS%</th><th>FK/FD</th><th>Win%</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+  </div>`;
+}
+
+function renderCharts(pp) {
+  return `
+  <h2 id="overview-charts">Наглядно кто есть кто</h2>
+  <div class="grid2">
+    <div class="card"><h3>HLTV Рейтинг — общая сила</h3><div class="chart-wrap"><canvas id="cHLTV"></canvas></div></div>
+    <div class="card"><h3>ADR — средний урон за раунд</h3><div class="chart-wrap"><canvas id="cADR"></canvas></div></div>
+    <div class="card"><h3>K/D — убил/умер</h3><div class="chart-wrap"><canvas id="cKD"></canvas></div></div>
+    <div class="card"><h3>Энтри: первые убийства vs первые смерти</h3><div class="chart-wrap"><canvas id="cEntry"></canvas></div></div>
+    <div class="card"><h3>KAST% — полезность в раунде</h3><div class="chart-wrap"><canvas id="cKAST"></canvas></div></div>
+    <div class="card"><h3>Хедшот % — качество прицела</h3><div class="chart-wrap"><canvas id="cHS"></canvas></div></div>
+  </div>`;
+}
+
+function initCharts(pp) {
+  const n = pp.map(p => p.name);
+  const c = pp.map(p => { const [,t]=tier(p.avg_HLTV); return t==='tier-s'?'#fbbf24':t==='tier-a'?'#4ade80':t==='tier-b'?'#22d3ee':t==='tier-c'?'#8888a0':'#f87171'; });
+  const opts = () => ({ indexAxis:'y', responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{ x:{grid:{color:'#22222e'},ticks:{color:'#8888a0'}}, y:{grid:{display:false},ticks:{color:'#e0e0e8',font:{size:11}}} } });
+
+  new Chart(document.getElementById('cHLTV'),{ type:'bar', data:{labels:n, datasets:[{data:pp.map(p=>p.avg_HLTV), backgroundColor:c}]}, options:opts() });
+  new Chart(document.getElementById('cADR'),{ type:'bar', data:{labels:n, datasets:[{data:pp.map(p=>p.avg_ADR), backgroundColor:c}]}, options:opts() });
+  new Chart(document.getElementById('cKD'),{ type:'bar', data:{labels:n, datasets:[{data:pp.map(p=>p.KD), backgroundColor:c}]}, options:opts() });
+  new Chart(document.getElementById('cKAST'),{ type:'bar', data:{labels:n, datasets:[{data:pp.map(p=>p.avg_KAST_pct), backgroundColor:c}]}, options:{...opts(), scales:{...opts().scales, x:{...opts().scales.x, min:40}}} });
+  new Chart(document.getElementById('cHS'),{ type:'bar', data:{labels:n, datasets:[{data:pp.map(p=>p.avg_HS_pct), backgroundColor:c}]}, options:opts() });
+  new Chart(document.getElementById('cEntry'),{
+    type:'bar', data:{labels:n, datasets:[
+      {label:'Первые убийства', data:pp.map(p=>p.FK), backgroundColor:'#4ade80'},
+      {label:'Первые смерти', data:pp.map(p=>-p.FD), backgroundColor:'#f87171'},
+    ]}, options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{labels:{color:'#e0e0e8'}}},
+      scales:{x:{stacked:true,grid:{color:'#22222e'},ticks:{color:'#8888a0'}},y:{stacked:true,grid:{display:false},ticks:{color:'#e0e0e8',font:{size:11}}}}}
+  });
+}
+
+function renderProfiles(pp) {
+  const cards = pp.map(p => {
+    const r = p.role;
+    const nemHTML = p.nemesis ? `<strong>${p.nemesis.name}</strong> (${p.nemesis.deaths} смертей / ${p.nemesis.kills} убийств)` : '—';
+    const vicHTML = p.victim ? `<strong>${p.victim.name}</strong> (${p.victim.kills} убийств / ${p.victim.deaths} смертей)` : '—';
+    const clutches = p.cl_1v1+p.cl_1v2+p.cl_1v3+p.cl_1v4+p.cl_1v5;
+
+    return `
+    <div class="player-card ${p.tierClass}">
+      <div class="top">
+        <div>
+          <div class="name">${r.icon} ${p.name}</div>
+          <div class="role" style="color:var(--dim)">${r.role}</div>
+        </div>
+        <div class="tier-badge ${p.tierClass === 'tier-s' ? '' : ''}" style="color:${p.tierClass==='tier-s'?'var(--gold)':p.tierClass==='tier-a'?'var(--green)':p.tierClass==='tier-b'?'var(--cyan)':p.tierClass==='tier-c'?'var(--dim)':'var(--red)'}">${p.tier}</div>
+      </div>
+      <div class="tagline">${r.tagline}</div>
+      <div class="stats-grid">
+        <div class="stat"><div class="val ${clr(p.avg_HLTV,1.1,0.7)}">${p.avg_HLTV.toFixed(2)}</div><div class="lbl">HLTV</div></div>
+        <div class="stat"><div class="val">${p.avg_ADR.toFixed(0)}</div><div class="lbl">ADR</div></div>
+        <div class="stat"><div class="val ${clr(p.KD,1.0,0.7)}">${p.KD.toFixed(2)}</div><div class="lbl">K/D</div></div>
+        <div class="stat"><div class="val">${p.avg_KAST_pct.toFixed(0)}%</div><div class="lbl">KAST</div></div>
+        <div class="stat"><div class="val">${p.avg_HS_pct.toFixed(0)}%</div><div class="lbl">HS%</div></div>
+        <div class="stat"><div class="val">${p.matches}</div><div class="lbl">Матчей</div></div>
+        <div class="stat"><div class="val">${p.win_pct.toFixed(0)}%</div><div class="lbl">Побед</div></div>
+        <div class="stat"><div class="val">${p.FK}/${p.FD}</div><div class="lbl">FK/FD</div></div>
+        <div class="stat"><div class="val">${clutches}</div><div class="lbl">Клатчи</div></div>
+        <div class="stat"><div class="val">${p.std.toFixed(2)}</div><div class="lbl">Разброс</div></div>
+      </div>
+      <div class="commentary">${p.commentary.map(c => `<p>${c}</p>`).join('')}</div>
+      <div class="nemesis-row">
+        <div>💀 Немезида: ${nemHTML}</div>
+        <div>🎯 Любимая жертва: ${vicHTML}</div>
+      </div>
+    </div>`;
+  }).join('');
+  return `<h2 id="profiles">Досье на каждого</h2><p style="color:var(--dim);font-size:0.88rem;margin-bottom:1.5rem">Подробный разбор каждого бойца. Без обид, только статистика (и немного сарказма).</p>${cards}`;
+}
+
+function renderH2H(pp, h2h) {
+  const names = pp.map(p=>p.name);
+  const hdr = names.map(n=>`<th style="writing-mode:vertical-lr;transform:rotate(180deg);max-width:28px;font-size:0.7rem">${n}</th>`).join('');
+  const rows = names.map(p1 => {
+    const cells = names.map(p2 => {
+      if(p1===p2) return '<td class="h2h-self">—</td>';
+      const s=(h2h[p1]||{})[p2]; if(!s) return '<td>—</td>';
+      const d=s.kills-s.deaths;
+      return `<td class="${d>0?'h2h-pos':d<0?'h2h-neg':''}" title="${p1} → ${p2}: ${s.kills}k / ${s.deaths}d (${s.matches} матчей)">${s.kills}/${s.deaths}<br><small style="color:${d>=0?'var(--green)':'var(--red)'}">${d>=0?'+':''}${d}</small></td>`;
+    }).join('');
+    return `<tr><td style="font-weight:600;font-size:0.75rem;white-space:nowrap;text-align:left">${p1}</td>${cells}</tr>`;
+  }).join('');
+  return `
+  <h2 id="h2h">Кто кого ебашит</h2>
+  <p style="color:var(--dim);font-size:0.88rem;margin-bottom:1rem">Строки = убийца, столбцы = жертва. Зелёное — доминирует, красное — доминируют его.</p>
+  <div class="card h2h-table"><table><thead><tr><th></th>${hdr}</tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+function renderConsistency(pp) {
+  return `
+  <h2 id="consistency">Стабильность</h2>
+  <p style="color:var(--dim);font-size:0.88rem;margin-bottom:1rem">Кто играет ровно, а кто как рандом-генератор.</p>
+  <div class="grid2">
+    <div class="card"><h3>Разброс HLTV (меньше = стабильнее)</h3><div class="chart-wrap"><canvas id="cStd"></canvas></div></div>
+    <div class="card"><h3>Диапазон: минимум — среднее — максимум</h3><div class="chart-wrap"><canvas id="cRange"></canvas></div></div>
+  </div>
+  <div class="card" style="margin-top:1.5rem">
+    <h3>Динамика HLTV по матчам</h3>
+    <div class="chart-wrap chart-wrap-lg"><canvas id="cTrend"></canvas></div>
+  </div>`;
+}
+
+function initConsistency(pp) {
+  const f = pp.filter(p=>p.matches>=5);
+  const n=f.map(p=>p.name), s=f.map(p=>p.std);
+  const sc=f.map(p=>p.std<0.25?'#4ade80':p.std<0.4?'#22d3ee':p.std<0.55?'#facc15':'#f87171');
+  const o=()=>({indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{grid:{color:'#22222e'},ticks:{color:'#8888a0'}},y:{grid:{display:false},ticks:{color:'#e0e0e8',font:{size:11}}}}});
+
+  new Chart(document.getElementById('cStd'),{type:'bar',data:{labels:n,datasets:[{data:s,backgroundColor:sc}]},options:o()});
+  new Chart(document.getElementById('cRange'),{
+    type:'bar',data:{labels:n,datasets:[
+      {label:'Мин',data:f.map(p=>Math.min(...p.match_log.map(x=>x.HLTV))),backgroundColor:'rgba(248,113,113,0.6)'},
+      {label:'Сред',data:f.map(p=>p.avg_HLTV),backgroundColor:'rgba(108,99,255,0.7)'},
+      {label:'Макс',data:f.map(p=>Math.max(...p.match_log.map(x=>x.HLTV))),backgroundColor:'rgba(74,222,128,0.6)'},
+    ]},options:{...o(),plugins:{legend:{labels:{color:'#e0e0e8'}}}}
+  });
+
+  const colors=['#6c63ff','#4ade80','#f87171','#facc15','#22d3ee','#fb923c','#a78bfa','#f472b6','#34d399','#60a5fa'];
+  const top=pp.filter(p=>p.matches>=7).slice(0,8);
+  const ds=top.map((p,i)=>({label:p.name,data:p.match_log.map(x=>x.HLTV),borderColor:colors[i%colors.length],backgroundColor:'transparent',tension:0.3,pointRadius:2,borderWidth:2}));
+  const ml=Math.max(...top.map(p=>p.match_log.length));
+  new Chart(document.getElementById('cTrend'),{
+    type:'line',data:{labels:Array.from({length:ml},(_,i)=>`#${i+1}`),datasets:ds},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#e0e0e8',font:{size:11}}}},scales:{x:{grid:{color:'#22222e'},ticks:{color:'#8888a0'}},y:{grid:{color:'#22222e'},ticks:{color:'#8888a0'},suggestedMin:0,suggestedMax:3}}}
+  });
+}
+
+function buildTeams(pp) {
+  const el=pp.filter(p=>p.matches>=5);
+  if(el.length<10) return null;
+  const idx=el.map((_,i)=>i);
+  function combos(a,k){const r=[];function c(s,cur){if(cur.length===k){r.push([...cur]);return;}for(let i=s;i<a.length;i++){cur.push(a[i]);c(i+1,cur);cur.pop();}}c(0,[]);return r;}
+  let best=null, bs=Infinity;
+  for(const t1 of combos(idx,5)){
+    const t2=idx.filter(i=>!t1.includes(i)).slice(0,5);
+    if(t2.length<5)continue;
+    const h1=t1.reduce((s,i)=>s+el[i].avg_HLTV,0)/5, h2=t2.reduce((s,i)=>s+el[i].avg_HLTV,0)/5;
+    const a1=t1.reduce((s,i)=>s+el[i].avg_ADR,0)/5, a2=t2.reduce((s,i)=>s+el[i].avg_ADR,0)/5;
+    const k1=t1.reduce((s,i)=>s+el[i].KD,0)/5, k2=t2.reduce((s,i)=>s+el[i].KD,0)/5;
+    const sc=Math.abs(h1-h2)*3+Math.abs(a1-a2)/100+Math.abs(k1-k2)*0.5;
+    if(sc<bs){bs=sc;best={t1:t1.map(i=>el[i]),t2:t2.map(i=>el[i]),sc,h1,h2,a1,a2,k1,k2};}
+  }
+  return best;
+}
+
+function renderTeams(pp) {
+  const s = buildTeams(pp);
+  if(!s) return '<h2 id="teams">Честный 5 на 5</h2><p>Мало данных.</p>';
+  function box(team,label,h,a,k){
+    const rows=team.map(p=>{const r=getRole(p.name);return `<li><span>${r.icon} <strong>${p.name}</strong></span><span class="team-stat">HLTV ${p.avg_HLTV.toFixed(2)} | ADR ${p.avg_ADR.toFixed(0)} | K/D ${p.KD.toFixed(2)}</span></li>`;}).join('');
+    return `<div class="team-box"><h3>${label}</h3><ul>${rows}</ul><div style="margin-top:0.8rem;font-size:0.82rem;color:var(--dim)">Средние: HLTV <strong>${h.toFixed(3)}</strong> | ADR <strong>${a.toFixed(1)}</strong> | K/D <strong>${k.toFixed(2)}</strong></div></div>`;
+  }
+  return `
+  <h2 id="teams">Честный 5 на 5</h2>
+  <p style="color:var(--dim);font-size:0.88rem;margin-bottom:1rem">Алгоритм перебрал все комбинации и нашёл максимально честный сплит по HLTV + ADR + K/D. Только игроки с 5+ матчами.</p>
+  <div class="grid2">${box(s.t1,'Команда А',s.h1,s.a1,s.k1)}${box(s.t2,'Команда Б',s.h2,s.a2,s.k2)}</div>
+  <div class="card" style="margin-top:1rem;text-align:center">
+    <p style="font-size:0.88rem;color:var(--dim)">Разница: HLTV <strong>${Math.abs(s.h1-s.h2).toFixed(3)}</strong> | ADR <strong>${Math.abs(s.a1-s.a2).toFixed(1)}</strong> | K/D <strong>${Math.abs(s.k1-s.k2).toFixed(2)}</strong></p>
+    <p style="font-size:0.82rem;color:var(--dim);margin-top:0.3rem">Честнее не бывает. Теперь проигравшие не могут жаловаться на состав.</p>
+  </div>`;
+}
+
+async function main() {
+  const [players, h2h] = await Promise.all([loadJSON('data/players.json'), loadJSON('data/h2h.json')]);
+  const pp = buildProfiles(players, h2h);
+  document.getElementById('content').innerHTML = [
+    renderRankings(pp), renderCharts(pp), renderProfiles(pp),
+    renderH2H(pp, h2h), renderConsistency(pp), renderTeams(pp),
+  ].join('');
+  initCharts(pp);
+  initConsistency(pp);
+}
+main();
+</script>
+</body>
+</html>
