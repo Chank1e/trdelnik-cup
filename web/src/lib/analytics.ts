@@ -185,57 +185,136 @@ export function buildProfiles(players: PlayerRow[], h2h: H2HMap): PlayerProfile[
   })
 }
 
-export function buildTeams(players: PlayerRow[]): TeamSplit | null {
-  const el = players.filter((p) => p.matches >= 5)
-  if (el.length < 10) return null
-
-  const idx = el.map((_, i) => i)
-  function combinations(a: number[], k: number): number[][] {
-    const result: number[][] = []
-    function combo(start: number, cur: number[]) {
-      if (cur.length === k) {
-        result.push([...cur])
-        return
-      }
-      for (let i = start; i < a.length; i++) {
-        cur.push(a[i])
-        combo(i + 1, cur)
-        cur.pop()
-      }
+function combinations(a: number[], k: number): number[][] {
+  const result: number[][] = []
+  function combo(start: number, cur: number[]) {
+    if (cur.length === k) {
+      result.push([...cur])
+      return
     }
-    combo(0, [])
-    return result
+    for (let i = start; i < a.length; i++) {
+      cur.push(a[i])
+      combo(i + 1, cur)
+      cur.pop()
+    }
   }
+  combo(0, [])
+  return result
+}
 
+/** Игроки с достаточной выборкой, по убыванию HLTV (для драфта и фиксированного порядка пула). */
+export function eligibleForTeams(players: PlayerRow[]): PlayerRow[] {
+  return players.filter((p) => p.matches >= 5).sort((a, b) => b.avg_HLTV - a.avg_HLTV)
+}
+
+function teamSplitFromIndices(pool: PlayerRow[], t1idx: number[]): TeamSplit {
+  const allIdx = pool.map((_, i) => i)
+  const t2idx = allIdx.filter((i) => !t1idx.includes(i))
+  const t1 = t1idx.map((i) => pool[i])
+  const t2 = t2idx.map((i) => pool[i])
+  const h1 = t1.reduce((s, p) => s + p.avg_HLTV, 0) / 5
+  const h2 = t2.reduce((s, p) => s + p.avg_HLTV, 0) / 5
+  const a1 = t1.reduce((s, p) => s + p.avg_ADR, 0) / 5
+  const a2 = t2.reduce((s, p) => s + p.avg_ADR, 0) / 5
+  const k1 = t1.reduce((s, p) => s + p.KD, 0) / 5
+  const k2 = t2.reduce((s, p) => s + p.KD, 0) / 5
+  const sc = Math.abs(h1 - h2) * 3 + Math.abs(a1 - a2) / 100 + Math.abs(k1 - k2) * 0.5
+  return { t1, t2, sc, h1, h2, a1, a2, k1, k2 }
+}
+
+/** Ровно 10 игроков в `pool` (порядок: лучше отсортировать по HLTV). Перебор 126 уникальных 5×5. */
+export function findFairSplit(pool: PlayerRow[]): TeamSplit | null {
+  if (pool.length !== 10) return null
+  const rest = [1, 2, 3, 4, 5, 6, 7, 8, 9]
   let best: TeamSplit | null = null
   let bs = Infinity
-
-  for (const t1 of combinations(idx, 5)) {
-    const t2 = idx.filter((i) => !t1.includes(i)).slice(0, 5)
-    if (t2.length < 5) continue
-    const h1 = t1.reduce((s, i) => s + el[i].avg_HLTV, 0) / 5
-    const h2 = t2.reduce((s, i) => s + el[i].avg_HLTV, 0) / 5
-    const a1 = t1.reduce((s, i) => s + el[i].avg_ADR, 0) / 5
-    const a2 = t2.reduce((s, i) => s + el[i].avg_ADR, 0) / 5
-    const k1 = t1.reduce((s, i) => s + el[i].KD, 0) / 5
-    const k2 = t2.reduce((s, i) => s + el[i].KD, 0) / 5
-    const sc = Math.abs(h1 - h2) * 3 + Math.abs(a1 - a2) / 100 + Math.abs(k1 - k2) * 0.5
-    if (sc < bs) {
-      bs = sc
-      best = {
-        t1: t1.map((i) => el[i]),
-        t2: t2.map((i) => el[i]),
-        sc,
-        h1,
-        h2,
-        a1,
-        a2,
-        k1,
-        k2,
-      }
+  for (const c of combinations(rest, 4)) {
+    const t1idx = [0, ...c].sort((a, b) => a - b)
+    const split = teamSplitFromIndices(pool, t1idx)
+    if (split.sc < bs) {
+      bs = split.sc
+      best = split
     }
   }
   return best
+}
+
+/** Все варианты сплита (игрок с индексом 0 всегда в первой команде — покрывает каждое разбиение ровно раз). */
+export function enumerateFairSplits(pool: PlayerRow[]): TeamSplit[] {
+  if (pool.length !== 10) return []
+  const rest = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+  const out: TeamSplit[] = []
+  for (const c of combinations(rest, 4)) {
+    const t1idx = [0, ...c].sort((a, b) => a - b)
+    out.push(teamSplitFromIndices(pool, t1idx))
+  }
+  return out
+}
+
+/**
+ * Случайный сплит среди почти оптимальных (скор ≈ лучшему), чтобы команды слегка менялись без дисбаланса.
+ */
+export function pickNearFairSplit(pool: PlayerRow[], rng: () => number = Math.random): TeamSplit | null {
+  const splits = enumerateFairSplits(pool)
+  if (splits.length === 0) return null
+  const best = Math.min(...splits.map((s) => s.sc))
+  const eps = Math.max(0.0015, best * 0.045)
+  const good = splits.filter((s) => s.sc <= best + eps)
+  const pick = good[Math.floor(rng() * good.length)]
+  return pick ?? null
+}
+
+/** Случайно поменять местами Команда А / Б (та же расстановка). */
+export function maybeFlipTeams(split: TeamSplit, rng: () => number = Math.random): TeamSplit {
+  if (rng() >= 0.5) return split
+  return {
+    ...split,
+    t1: split.t2,
+    t2: split.t1,
+    h1: split.h2,
+    h2: split.h1,
+    a1: split.a2,
+    a2: split.a1,
+    k1: split.k2,
+    k2: split.k1,
+  }
+}
+
+/** Равномерно выбрать 10 игроков из лобби. */
+export function randomTenFromEligible(eligible: PlayerRow[], rng: () => number = Math.random): PlayerRow[] {
+  if (eligible.length <= 10) return [...eligible]
+  const a = [...eligible]
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1))
+    ;[a[i], a[j]] = [a[j]!, a[i]!]
+  }
+  return a.slice(0, 10)
+}
+
+/**
+ * Слегка изменить состав: заменить `swaps` случайных игроков на тех, кто вне состава — средние по лобби не прыгают так сильно, как полный рандом.
+ */
+export function jitterRoster(
+  eligible: PlayerRow[],
+  current: PlayerRow[],
+  rng: () => number = Math.random,
+  swaps = 2,
+): PlayerRow[] {
+  if (eligible.length <= 10) return [...eligible]
+  const names = new Set(current.map((p) => p.name))
+  const roster = [...current]
+  for (let s = 0; s < swaps; s++) {
+    const outside = eligible.filter((p) => !names.has(p.name))
+    if (outside.length === 0) break
+    const ri = Math.floor(rng() * roster.length)
+    const oi = Math.floor(rng() * outside.length)
+    const out = roster[ri]!
+    const inn = outside[oi]!
+    names.delete(out.name)
+    names.add(inn.name)
+    roster[ri] = inn
+  }
+  return roster
 }
 
 export function barColorsByTier(avgHltv: number): string {

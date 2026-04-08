@@ -1,6 +1,6 @@
 import { computed, ref, shallowRef } from 'vue'
-import type { H2HMap, PlayerProfile, PlayerRow, TeamSplit } from '../types/player'
-import { buildProfiles, buildTeams } from '../lib/analytics'
+import type { H2HMap, PlayerProfile, PlayerRow } from '../types/player'
+import { buildProfiles } from '../lib/analytics'
 
 export function useAnalyticsData() {
   const loading = ref(true)
@@ -35,7 +35,5 @@ export function useAnalyticsData() {
 
   const profiles = computed<PlayerProfile[]>(() => buildProfiles(players.value, h2h.value))
 
-  const teamSplit = computed<TeamSplit | null>(() => buildTeams(players.value))
-
-  return { loading, error, players, h2h, profiles, teamSplit, load, base }
+  return { loading, error, players, h2h, profiles, load, base }
 }

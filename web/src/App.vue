@@ -8,7 +8,7 @@ import H2HMatrix from './components/H2HMatrix.vue'
 import ConsistencySection from './components/ConsistencySection.vue'
 import TeamSplit from './components/TeamSplit.vue'
 
-const { loading, error, profiles, h2h, teamSplit, load } = useAnalyticsData()
+const { loading, error, profiles, h2h, players, load } = useAnalyticsData()
 
 onMounted(() => load())
 </script>
@@ -40,7 +40,7 @@ onMounted(() => load())
       <PlayerProfiles :profiles="profiles" />
       <H2HMatrix :profiles="profiles" :h2h="h2h" />
       <ConsistencySection :profiles="profiles" />
-      <TeamSplit :split="teamSplit" />
+      <TeamSplit :players="players" />
     </template>
   </div>
 </template>
